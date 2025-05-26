@@ -2,7 +2,7 @@
  * StateMachine.ts
  * TypeScript finite state machine class with async transformations using promises.
  */
-export type SyncCallback = ((...args: unknown[]) => void);
+export type SyncCallback = (...args: unknown[]) => void;
 export type Callback = ((...args: unknown[]) => Promise<void>) | SyncCallback;
 
 export interface ITransition<STATE, EVENT, CALLBACK> {
@@ -13,8 +13,11 @@ export interface ITransition<STATE, EVENT, CALLBACK> {
 }
 
 export function t<STATE, EVENT, CALLBACK>(
-  fromState: STATE, event: EVENT, toState: STATE,
-  cb?: CALLBACK): ITransition<STATE, EVENT, CALLBACK> {
+  fromState: STATE,
+  event: EVENT,
+  toState: STATE,
+  cb?: CALLBACK,
+): ITransition<STATE, EVENT, CALLBACK> {
   return { fromState, event, toState, cb };
 }
 
@@ -29,7 +32,6 @@ export class StateMachine<
   EVENT extends string | number | symbol,
   CALLBACK extends Record<EVENT, Callback> = Record<EVENT, Callback>,
 > {
-
   protected _current: STATE;
 
   // initialize the state-machine
@@ -42,7 +44,6 @@ export class StateMachine<
   }
 
   addTransitions(transitions: ITransition<STATE, EVENT, CALLBACK[EVENT]>[]): void {
-
     // bind any unbound method
     transitions.forEach((_tran) => {
       const tran: ITransition<STATE, EVENT, CALLBACK[EVENT]> = Object.create(_tran);
@@ -53,10 +54,12 @@ export class StateMachine<
     });
   }
 
-  getState(): STATE { return this._current; }
+  getState(): STATE {
+    return this._current;
+  }
 
   can(event: EVENT): boolean {
-    return this.transitions.some((trans) => (trans.fromState === this._current && trans.event === event));
+    return this.transitions.some((trans) => trans.fromState === this._current && trans.event === event);
   }
 
   getNextState(event: EVENT): STATE | undefined {
@@ -67,7 +70,7 @@ export class StateMachine<
   isFinal(): boolean {
     // search for a transition that starts from current state.
     // if none is found it's a terminal state.
-    return this.transitions.every((trans) => (trans.fromState !== this._current));
+    return this.transitions.every((trans) => trans.fromState !== this._current);
   }
 
   protected formatErr(fromState: STATE, event: EVENT) {
@@ -77,48 +80,50 @@ export class StateMachine<
   // post event async
   async dispatch<E extends EVENT>(event: E, ...args: unknown[]): Promise<void> {
     return new Promise<void>((resolve, reject) => {
-
       // delay execution to make it async
-      setTimeout((me: this) => {
-
-        // find transition
-        const found = this.transitions.some((tran) => {
-          if (tran.fromState === me._current && tran.event === event) {
-            me._current = tran.toState;
-            if (tran.cb) {
-              try {
-                const p = tran.cb(...args);
-                if (p instanceof Promise) {
-                  p.then(resolve).catch(reject);
-                } else {
-                  resolve();
+      setTimeout(
+        (me: this) => {
+          // find transition
+          const found = this.transitions.some((tran) => {
+            if (tran.fromState === me._current && tran.event === event) {
+              me._current = tran.toState;
+              if (tran.cb) {
+                try {
+                  const p = tran.cb(...args);
+                  if (p instanceof Promise) {
+                    p.then(resolve).catch(reject);
+                  } else {
+                    resolve();
+                  }
+                } catch (e) {
+                  this.logger.error("Exception in callback", e);
+                  reject(e);
                 }
-              } catch (e) {
-                this.logger.error("Exception in callback", e);
-                reject(e);
+              } else {
+                resolve();
               }
-            } else {
-              resolve();
+              return true;
             }
-            return true;
-          }
-          return false;
-        });
+            return false;
+          });
 
-        // no such transition
-        if (!found) {
-          const errorMessage = this.formatErr(me._current, event);
-          this.logger.error(errorMessage);
-          reject(new Error(errorMessage));
-        }
-      }, 0, this);
+          // no such transition
+          if (!found) {
+            const errorMessage = this.formatErr(me._current, event);
+            this.logger.error(errorMessage);
+            reject(new Error(errorMessage));
+          }
+        },
+        0,
+        this,
+      );
     });
   }
 
   /**
    * Generate a Mermaid StateDiagram of the current machine.
    */
-  toMermaid( title?: string ) {
+  toMermaid(title?: string) {
     const diagram: string[] = [];
     if (title) {
       diagram.push("---");
@@ -143,7 +148,6 @@ export class StateMachine<
 
     return diagram.join("\n");
   }
-
 }
 
 /**
@@ -155,12 +159,7 @@ export class SyncStateMachine<
   EVENT extends string | number | symbol,
   CALLBACK extends Record<EVENT, SyncCallback> = Record<EVENT, SyncCallback>,
 > extends StateMachine<STATE, EVENT, CALLBACK> {
-
-  constructor(
-    init: STATE,
-    transitions: ITransition<STATE, EVENT, CALLBACK[EVENT]>[] = [],
-    logger: ILogger = console,
-  ) {
+  constructor(init: STATE, transitions: ITransition<STATE, EVENT, CALLBACK[EVENT]>[] = [], logger: ILogger = console) {
     super(init, transitions, logger);
   }
 
@@ -196,6 +195,6 @@ export class SyncStateMachine<
       this.logger.error(errorMessage);
     }
 
-    return (!!found);
+    return !!found;
   }
 }

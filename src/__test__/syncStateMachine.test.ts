@@ -1,18 +1,29 @@
+import assert from "node:assert/strict";
 /* eslint-disable @typescript-eslint/no-floating-promises */
 import { describe, test } from "node:test";
-import assert from "node:assert/strict";
-import { t, SyncStateMachine } from "../stateMachine";
+import { SyncStateMachine, t } from "../stateMachine";
 
 /***
  * SyncStateMachine
  */
 describe("SyncStateMachine tests", () => {
   // Define the States and Events enums just for the sync tests
-  enum States { CLOSED = 1, OPENED, BROKEN, LOCKED }
-  enum Events { OPEN = 100, CLOSE, BREAK, LOCK, UNLOCK }
+  enum States {
+    CLOSED = 1,
+    OPENED,
+    BROKEN,
+    LOCKED,
+  }
+  enum Events {
+    OPEN = 100,
+    CLOSE,
+    BREAK,
+    LOCK,
+    UNLOCK,
+  }
 
   class SyncDoor extends SyncStateMachine<States, Events> {
-    private readonly _id = `SyncDoor${(Math.floor(Math.random() * 10000))}`;
+    private readonly _id = `SyncDoor${Math.floor(Math.random() * 10000)}`;
     private readonly _key: number;
     private _callbackCalled = false;
 
@@ -26,13 +37,13 @@ describe("SyncStateMachine tests", () => {
       /* eslint-disable no-multi-spaces */
       this.addTransitions([
         //    fromState     event              toState      callback
-        t(s.CLOSED,     e.OPEN,           s.OPENED,     this.#onOpen),
-        t(s.OPENED,     e.CLOSE,          s.CLOSED,     this.#onClose),
-        t(s.OPENED,     e.BREAK,          s.BROKEN,     this.#onBreak),
-        t(s.CLOSED,     e.BREAK,          s.BROKEN,     this.#onBreak),
-        t(s.CLOSED,     e.LOCK,           s.LOCKED,     this.#onLock),
-        t(s.LOCKED,     e.UNLOCK,         s.CLOSED,     this.#onUnlock),
-        t(s.LOCKED,     e.BREAK,          s.BROKEN,     this.#onBreak),
+        t(s.CLOSED, e.OPEN, s.OPENED, this.#onOpen),
+        t(s.OPENED, e.CLOSE, s.CLOSED, this.#onClose),
+        t(s.OPENED, e.BREAK, s.BROKEN, this.#onBreak),
+        t(s.CLOSED, e.BREAK, s.BROKEN, this.#onBreak),
+        t(s.CLOSED, e.LOCK, s.LOCKED, this.#onLock),
+        t(s.LOCKED, e.UNLOCK, s.CLOSED, this.#onUnlock),
+        t(s.LOCKED, e.BREAK, s.BROKEN, this.#onBreak),
       ]);
       /* eslint-enable no-multi-spaces */
     }
@@ -44,12 +55,22 @@ describe("SyncStateMachine tests", () => {
     lock = () => this.syncDispatch(Events.LOCK);
     unlock = (key: number) => this.syncDispatch(Events.UNLOCK, key);
 
-    wasCallbackCalled(): boolean { return this._callbackCalled; }
-    resetCallbackFlag(): void { this._callbackCalled = false; }
+    wasCallbackCalled(): boolean {
+      return this._callbackCalled;
+    }
+    resetCallbackFlag(): void {
+      this._callbackCalled = false;
+    }
 
-    isBroken(): boolean { return this.isFinal(); }
-    isOpen(): boolean { return this.getState() === States.OPENED; }
-    isLocked(): boolean { return this.getState() === States.LOCKED; }
+    isBroken(): boolean {
+      return this.isFinal();
+    }
+    isOpen(): boolean {
+      return this.getState() === States.OPENED;
+    }
+    isLocked(): boolean {
+      return this.getState() === States.LOCKED;
+    }
 
     // transition callbacks
     #onOpen(): void {

@@ -1,7 +1,7 @@
+import assert from "node:assert/strict";
 /* eslint-disable @typescript-eslint/no-floating-promises */
 import { describe, test } from "node:test";
-import assert from "node:assert/strict";
-import { t, StateMachine } from "../stateMachine";
+import { StateMachine, t } from "../stateMachine";
 
 export enum States {
   closing = "closing",
@@ -30,7 +30,7 @@ export enum Events {
 }
 
 export class StringyDoor extends StateMachine<States, Events> {
-  private readonly _id = `Door${(Math.floor(Math.random() * 10000))}`;
+  private readonly _id = `Door${Math.floor(Math.random() * 10000)}`;
   private readonly _key: number;
 
   constructor(key = 0, init = States.closed) {
@@ -49,7 +49,7 @@ export class StringyDoor extends StateMachine<States, Events> {
       t(s.closed, e.break, s.breaking),
       t(s.closed, e.lock, s.locking),
       t(s.locking, e.lockComplete, s.locked),
-      t(s.locked, e.unlock, s.unlocking ),
+      t(s.locked, e.unlock, s.unlocking),
       t(s.unlocking, e.unlockComplete, s.closed),
       t(s.unlocking, e.unlockFailed, s.locked),
       t(s.breaking, e.breakComplete, s.broken),
