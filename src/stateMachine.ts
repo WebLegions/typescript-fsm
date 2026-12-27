@@ -20,6 +20,10 @@ export function t<STATE, EVENT, CALLBACK>(
 
 export type ILogger = Partial<typeof console> & { error(...data: unknown[]): void };
 
+type TransitionRow<STATE, EVENT extends string | number | symbol, CB> = Partial<
+Record<EVENT, ITransition<STATE, EVENT, CB>>
+>;
+
 /**
  * StateMachine
  * TypeScript finite state machine class with async transformations.
@@ -32,6 +36,10 @@ export class StateMachine<
 
   protected _current: STATE;
 
+  protected readonly _table: Partial<
+  Record<STATE, TransitionRow<STATE, EVENT, CALLBACK[EVENT]>>
+  > = {};
+
   // initialize the state-machine
   constructor(
     protected init: STATE,
@@ -39,6 +47,18 @@ export class StateMachine<
     protected readonly logger: ILogger = console,
   ) {
     this._current = init;
+    transitions.forEach((tran) => this._indexTransition(tran));
+  }
+
+  protected _indexTransition(tran: ITransition<STATE, EVENT, CALLBACK[EVENT]>): void {
+    let row = this._table[tran.fromState];
+    if (!row) {
+      row = {};
+      this._table[tran.fromState] = row;
+    }
+    if (!Object.prototype.hasOwnProperty.call(row, tran.event)) {
+      row[tran.event] = tran;
+    }
   }
 
   addTransitions(transitions: ITransition<STATE, EVENT, CALLBACK[EVENT]>[]): void {
@@ -50,24 +70,32 @@ export class StateMachine<
         tran.cb = tran.cb.bind(this);
       }
       this.transitions.push(tran);
+      this._indexTransition(tran);
     });
   }
 
   getState(): STATE { return this._current; }
 
+  protected _lookup(state: STATE, event: EVENT): ITransition<STATE, EVENT, CALLBACK[EVENT]> | undefined {
+    const row = Object.prototype.hasOwnProperty.call(this._table, state) ? this._table[state] : undefined;
+    return row && Object.prototype.hasOwnProperty.call(row, event) ? row[event] : undefined;
+  }
+
   can(event: EVENT): boolean {
-    return this.transitions.some((trans) => (trans.fromState === this._current && trans.event === event));
+    return this._lookup(this._current, event) !== undefined;
   }
 
   getNextState(event: EVENT): STATE | undefined {
-    const transition = this.transitions.find((tran) => tran.fromState === this._current && tran.event === event);
-    return transition?.toState;
+    return this._lookup(this._current, event)?.toState;
   }
 
   isFinal(): boolean {
     // search for a transition that starts from current state.
     // if none is found it's a terminal state.
-    return this.transitions.every((trans) => (trans.fromState !== this._current));
+    const row = Object.prototype.hasOwnProperty.call(this._table, this._current)
+      ? this._table[this._current]
+      : undefined;
+    return !row || (Object.keys(row).length === 0 && Object.getOwnPropertySymbols(row).length === 0);
   }
 
   protected formatErr(fromState: STATE, event: EVENT) {
@@ -82,35 +110,31 @@ export class StateMachine<
       setTimeout((me: this) => {
 
         // find transition
-        const found = this.transitions.some((tran) => {
-          if (tran.fromState === me._current && tran.event === event) {
-            me._current = tran.toState;
-            if (tran.cb) {
-              try {
-                const p = tran.cb(...args);
-                if (p instanceof Promise) {
-                  p.then(resolve).catch(reject);
-                } else {
-                  resolve();
-                }
-              } catch (e) {
-                this.logger.error("Exception in callback", e);
-                reject(e);
+        const tran = me._lookup(me._current, event);
+        if (tran) {
+          me._current = tran.toState;
+          if (tran.cb) {
+            try {
+              const p = tran.cb(...args);
+              if (p instanceof Promise) {
+                p.then(resolve).catch(reject);
+              } else {
+                resolve();
               }
-            } else {
-              resolve();
+            } catch (e) {
+              this.logger.error("Exception in callback", e);
+              reject(e);
             }
-            return true;
+          } else {
+            resolve();
           }
-          return false;
-        });
+          return;
+        }
 
         // no such transition
-        if (!found) {
-          const errorMessage = this.formatErr(me._current, event);
-          this.logger.error(errorMessage);
-          reject(new Error(errorMessage));
-        }
+        const errorMessage = this.formatErr(me._current, event);
+        this.logger.error(errorMessage);
+        reject(new Error(errorMessage));
       }, 0, this);
     });
   }
@@ -172,30 +196,24 @@ export class SyncStateMachine<
   // returns true if the event was handled, false otherwise
   syncDispatch<E extends EVENT>(event: E, ...args: unknown[]): boolean {
     // find transition
-    const found = this.transitions.some((tran) => {
-      if (tran.fromState === this._current && tran.event === event) {
-        const current = this._current;
-        this._current = tran.toState;
-        if (tran.cb) {
-          try {
-            tran.cb(...args);
-          } catch (e) {
-            this._current = current; // revert to previous state
-            this.logger.error("Exception in callback", e);
-            throw e;
-          }
-          return true;
-        }
-        return false; // search for more transitions
-      }
-    });
-
-    // no such transition
-    if (!found) {
+    const tran = this._lookup(this._current, event);
+    if (!tran) {
       const errorMessage = this.formatErr(this._current, event);
       this.logger.error(errorMessage);
+      return false;
     }
 
-    return (!!found);
+    const current = this._current;
+    this._current = tran.toState;
+    if (tran.cb) {
+      try {
+        tran.cb(...args);
+      } catch (e) {
+        this._current = current; // revert to previous state
+        this.logger.error("Exception in callback", e);
+        throw e;
+      }
+    }
+    return true;
   }
 }
